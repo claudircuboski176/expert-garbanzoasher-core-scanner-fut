@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Asher Core Scanner FUT</title>
+  <style>
+    :root {
+      --bg: #0b0f14;
+      --panel: #131a22;
+      --line: #253241;
+      --text: #e6edf3;
+      --muted: #8b9bb0;
+      --green: #00d27a;
+      --red: #ff4757;
+      --amber: #f5b700;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 12px;
+    }
+    .top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    .brand { font-weight: 700; font-size: 16px; letter-spacing: 0.4px; }
+    .tag { font-size: 11px; color: var(--muted); background: var(--panel); border: 1px solid var(--line); padding: 4px 8px; border-radius: 999px; }
+
+    .cam-wrap {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 4 / 3;
+      background: #05070a;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      overflow: hidden;
+    }
+    video, #overlay {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+    #workCanvas { display: none; }
+
+    .controls {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-top: 10px;
+    }
+    button {
+      background: var(--panel);
+      color: var(--text);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 10px 8px;
+      font-weight: 600;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    button.primary { background: #183a2d; border-color: var(--green); color: #b9ffdf; }
+    button.danger { background: #3b1820; border-color: var(--red); color: #ffd0d5; }
+
+    .sliders {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-top: 10px;
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 10px;
+      font-size: 12px;
+    }
+    .sliders label { display: flex; flex-direction: column; gap: 4px; color: var(--muted); }
+
+    .signal-card {
+      margin-top: 10px;
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+    .signal-dir { font-size: 26px; font-weight: 800; letter-spacing: 0.5px; }
+    .signal-buy { color: var(--green); }
+    .signal-sell { color: var(--red); }
+    .signal-wait { color: var(--amber); }
+    .meta { text-align: right; font-size: 12px; color: var(--muted); line-height: 1.45; }
+
+    .metrics {
+      margin-top: 10px;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+    .box {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 10px;
+      text-align: center;
+    }
+    .box .k { font-size: 11px; color: var(--muted); }
+    .box .v { font-size: 18px; font-weight: 700; margin-top: 2px; }
+    .v.g { color: var(--green); }
+    .v.r { color: var(--red); }
+
+    .log {
+      margin-top: 10px;
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 10px;
+      font-size: 12px;
+      color: var(--muted);
+      max-height: 120px;
+      overflow-y: auto;
+    }
+    .log div { padding: 3px 0; border-bottom: 1px solid rgba(255,255,255,0.04); }
+    .log div:last-child { border-bottom: 0; }
+  </style>
+</head>
+<body>
+  <div class="top">
+    <div class="brand">ASHER CORE SCANNER <span style="color:var(--amber)">FUT</span></div>
+    <div class="tag" id="statusTag">Câmara desligada</div>
+  </div>
+
+  <div class="cam-wrap">
+    <video id="video" playsinline muted></video>
+    <canvas id="overlay"></canvas>
+    <canvas id="workCanvas"></canvas>
+  </div>
+
+  <div class="controls">
+    <button class="primary" id="btnStart">Ligar Câmara</button>
+    <button id="btnFreeze">Pausar / Travar</button>
+    <button class="danger" id="btnStop">Desligar</button>
+  </div>
+
+  <div class="sliders">
+    <label>
+      Colunas de leitura (boxes): <strong id="colsVal">8</strong>
+      <input id="colsSlider" type="range" min="4" max="16" value="8" />
+    </label>
+    <label>
+      Sensibilidade cor: <strong id="sensVal">35</strong>
+      <input id="sensSlider" type="range" min="15" max="70" value="35" />
+    </label>
+  </div>
+
+  <div class="signal-card">
+    <div>
+      <div class="signal-dir signal-wait" id="signalText">A AGUARDAR</div>
+      <div style="font-size:12px;color:var(--muted)" id="signalReason">Enquadre os últimos boxes do Profit Pro</div>
+    </div>
+    <div class="meta">
+      <div>Alvo: <strong>3,5–6 pts</strong></div>
+      <div>Último: <strong id="lastSeq">-</strong></div>
+    </div>
+  </div>
+
+  <div class="metrics">
+    <div class="box"><div class="k">% VERDE (COMPRA)</div><div class="v g" id="pctGreen">0%</div></div>
+    <div class="box"><div class="k">% VERMELHO (VENDA)</div><div class="v r" id="pctRed">0%</div></div>
+    <div class="box"><div class="k">CONFIANÇA</div><div class="v" id="confVal">0%</div></div>
+  </div>
+
+  <div class="log" id="logBox">
+    <div>Pronto. Abra via HTTPS no Android para libertar a câmara.</div>
+  </div>
+
+  <script>
+    const video = document.getElementById('video');
+    const overlay = document.getElementById('overlay');
+    const work = document.getElementById('workCanvas');
+    const octx = overlay.getContext('2d');
+    const wctx = work.getContext('2d', { willReadFrequently: true });
+
+    const statusTag = document.getElementById('statusTag');
+    const signalText = document.getElementById('signalText');
+    const signalReason = document.getElementById('signalReason');
+    const lastSeq = document.getElementById('lastSeq');
+    const pctGreenEl = document.getElementById('pctGreen');
+    const pctRedEl = document.getElementById('pctRed');
+    const confValEl = document.getElementById('confVal');
+    const logBox = document.getElementById('logBox');
+
+    const colsSlider = document.getElementById('colsSlider');
+    const sensSlider = document.getElementById('sensSlider');
+    const colsVal = document.getElementById('colsVal');
+    const sensVal = document.getElementById('sensVal');
+
+    let stream = null;
+    let rafId = null;
+    let paused = false;
+    let lastLoggedSignal = '';
+    let lastLogTime = 0;
+
+    colsSlider.oninput = () => colsVal.textContent = colsSlider.value;
+    sensSlider.oninput = () => sensVal.textContent = sensSlider.value;
+
+    function addLog(msg) {
+      const now = new Date().toLocaleTimeString('pt-PT', { hour12: false });
+      const row = document.createElement('div');
+      row.textContent = `[${now}] ${msg}`;
+      logBox.prepend(row);
+      while (logBox.children.length > 25) logBox.removeChild(logBox.lastChild);
+    }
+
+    async function startCamera() {
+      try {
+        stopCamera();
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
+          audio: false
+        });
+        video.srcObject = stream;
+        await video.play();
+        paused = false;
+        statusTag.textContent = 'A ler ao vivo';
+        addLog('Câmara traseira ativada.');
+        loop();
+      } catch (err) {
+        statusTag.textContent = 'Erro de câmara';
+        addLog('Falha ao abrir câmara: ' + err.message);
+      }
+    }
+
+    function stopCamera() {
+      if (rafId) cancelAnimationFrame(rafId);
+      rafId = null;
+      if (stream) {
+        stream.getTracks().forEach(t => t.stop());
+        stream = null;
+      }
+      octx.clearRect(0, 0, overlay.width, overlay.height);
+      statusTag.textContent = 'Câmara desligada';
+    }
+
+    function classifyPixel(r, g, b, sens) {
+      if (g - r > sens && g - b > sens * 0.7) return 'G';
+      if (r - g > sens && r - b > sens * 0.7) return 'R';
+      return 'N';
+    }
+
+    function loop() {
+      if (!video.videoWidth || !video.videoHeight) {
+        rafId = requestAnimationFrame(loop);
+        return;
+      }
+
+      const w = overlay.width = overlay.clientWidth;
+      const h = overlay.height = overlay.clientHeight;
+      work.width = 320;
+      work.height = 240;
+
+      if (!paused) {
+        wctx.drawImage(video, 0, 0, work.width, work.height);
+      }
+
+      const roiX = Math.floor(work.width * 0.14);
+      const roiY = Math.floor(work.height * 0.18);
+      const roiW = Math.floor(work.width * 0.72);
+      const roiH = Math.floor(work.height * 0.64);
+
+      const cols = parseInt(colsSlider.value, 10);
+      const sens = parseInt(sensSlider.value, 10);
+      const colW = roiW / cols;
+
+      let totalG = 0, totalR = 0;
+      const colStates = [];
+
+      for (let c = 0; c < cols; c++) {
+        const x0 = Math.floor(roiX + c * colW);
+        const x1 = Math.floor(x0 + colW);
+        const data = wctx.getImageData(x0, roiY, Math.max(1, x1 - x0), roiH).data;
+
+        let g = 0, r = 0, n = 0;
+        for (let i = 0; i < data.length; i += 16) {
+          const cls = classifyPixel(data[i], data[i + 1], data[i + 2], sens);
+          if (cls === 'G') g++;
+          else if (cls === 'R') r++;
+          n++;
+        }
+        totalG += g;
+        totalR += r;
+
+        const ratioG = g / Math.max(1, n);
+        const ratioR = r / Math.max(1, n);
+        if (ratioG > ratioR && ratioG > 0.08) colStates.push('G');
+        else if (ratioR > ratioG && ratioR > 0.08) colStates.push('R');
+        else colStates.push('N');
+      }
+
+      const active = Math.max(1, totalG + totalR);
+      const pctG = Math.round((totalG / active) * 100);
+      const pctR = Math.round((totalR / active) * 100);
+      const diff = Math.abs(pctG - pctR);
+      const conf = Math.min(99, Math.max(5, Math.round(diff * 1.15)));
+
+      pctGreenEl.textContent = pctG + '%';
+      pctRedEl.textContent = pctR + '%';
+      confValEl.textContent = conf + '%';
+
+      const seqStr = colStates.slice(-4).join('-');
+      lastSeq.textContent = seqStr;
+
+      let dir = 'A AGUARDAR';
+      let cls = 'signal-wait';
+      let reason = 'Sem dominância clara nos boxes enquadrados';
+
+      const tail = colStates.slice(-3);
+      if (pctG >= 60 && tail.filter(x => x === 'G').length >= 2) {
+        dir = 'COMPRA (VERDE)';
+        cls = 'signal-buy';
+        reason = 'Fluxo visual verde dominante — avaliar scalp 3,5–6 pts';
+      } else if (pctR >= 60 && tail.filter(x => x === 'R').length >= 2) {
+        dir = 'VENDA (VERMELHO)';
+        cls = 'signal-sell';
+        reason = 'Fluxo visual vermelho dominante — avaliar scalp 3,5–6 pts';
+      }
+
+      signalText.textContent = dir;
+      signalText.className = 'signal-dir ' + cls;
+      signalReason.textContent = reason;
+
+      octx.clearRect(0, 0, w, h);
+      const ox = (roiX / work.width) * w;
+      const oy = (roiY / work.height) * h;
+      const ow = (roiW / work.width) * w;
+      const oh = (roiH / work.height) * h;
+
+      octx.strokeStyle = cls === 'signal-buy' ? '#00d27a' : cls === 'signal-sell' ? '#ff4757' : '#f5b700';
+      octx.lineWidth = 2.5;
+      octx.strokeRect(ox, oy, ow, oh);
+
+      const stepW = ow / cols;
+      for (let c = 0; c < cols; c++) {
+        const st = colStates[c];
+        octx.fillStyle = st === 'G' ? 'rgba(0,210,122,0.22)' : st === 'R' ? 'rgba(255,71,87,0.22)' : 'rgba(255,255,255,0.04)';
+        octx.fillRect(ox + c * stepW, oy, stepW - 2, oh);
+      }
+
+      const now = Date.now();
+      if (dir !== 'A AGUARDAR' && (dir !== lastLoggedSignal || now - lastLogTime > 6000)) {
+        lastLoggedSignal = dir;
+        lastLogTime = now;
+        addLog(`${dir} | seq ${seqStr} | conf ${conf}%`);
+      }
+
+      rafId = requestAnimationFrame(loop);
+    }
+
+    document.getElementById('btnStart').onclick = startCamera;
+    document.getElementById('btnStop').onclick = stopCamera;
+    document.getElementById('btnFreeze').onclick = () => {
+      paused = !paused;
+      statusTag.textContent = paused ? 'Quadro travado' : (stream ? 'A ler ao vivo' : 'Câmara desligada');
+      addLog(paused ? 'Leitura pausada no frame atual.' : 'Leitura retomada.');
+    };
+  </script>
+</body>
+</html>
